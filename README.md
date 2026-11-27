@@ -54,3 +54,25 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+## Menjalankan aplikasi dengan API Laravel
+
+Jalankan backend dari folder `dirgaApi` dan pastikan konfigurasi database di `.env` sudah benar. Jika database belum disiapkan, jalankan migrasi satu kali:
+
+```powershell
+php artisan migrate
+php artisan storage:link
+php artisan serve --host=0.0.0.0 --port=8000
+```
+
+Jalankan `php artisan storage:link` satu kali jika `public/storage` belum ada agar foto profil dapat ditampilkan.
+Jalankan aplikasi dari folder `pratikum5` dengan `npx expo start -c`. Saat development, aplikasi menggunakan alamat komputer yang sama dengan server Expo, sehingga alamat IP tidak perlu ditulis permanen. Ponsel dan komputer harus terhubung ke Wi-Fi yang sama; izinkan PHP melewati Windows Firewall pada jaringan Private jika diminta.
+
+Jika menggunakan Expo Tunnel atau build produksi, set alamat backend secara eksplisit sebelum menjalankan/build aplikasi:
+
+```powershell
+$env:EXPO_PUBLIC_API_URL = "http://<IPv4-komputer>:8000"
+npx expo start -c
+```
+
+Ganti `<IPv4-komputer>` dengan alamat IPv4 komputer yang menjalankan Laravel. Popup pendaftaran berhasil muncul setelah API berhasil membuat akun dan mengembalikan respons sukses.
