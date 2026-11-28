@@ -8,9 +8,11 @@
     "scheme": "pratikum5",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "com.dirga.pratikum5",
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.dirga.pratikum5",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

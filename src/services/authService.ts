@@ -1,6 +1,5 @@
 import { API_ENDPOINTS } from "@/config/api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { File } from "expo-file-system";
 import { Platform } from "react-native";
 
 const AUTH_TOKEN_KEY = "@novinaldiapp_token";
@@ -76,6 +75,13 @@ async function handleApiResponse<T>(response: Response): Promise<T> {
     const errorData = data as
       | { errors?: Record<string, string[]>; message?: string }
       | null;
+
+    if (response.status >= 500) {
+      throw new Error(
+        `Server API bermasalah (HTTP ${response.status}). Periksa log deployment, koneksi database, dan migrasi tabel di hosting.`,
+      );
+    }
+
     const errors = errorData?.errors;
 
     if (errors) {
@@ -267,6 +273,13 @@ export async function uploadProfilePhotoApi(
         : asset.mimeType === "image/webp"
           ? "webp"
           : "jpg";
+    const mimeType =
+      asset.mimeType ||
+      (fallbackExt === "png"
+        ? "image/png"
+        : fallbackExt === "webp"
+          ? "image/webp"
+          : "image/jpeg");
     const fileName = asset.fileName || `profile_${Date.now()}.${fallbackExt}`;
 
     if (Platform.OS === "web") {
@@ -277,8 +290,11 @@ export async function uploadProfilePhotoApi(
       const blob = await blobResponse.blob();
       formData.append("foto", blob, fileName);
     } else {
-      const file = new File(asset.uri);
-      formData.append("foto", file);
+      formData.append("foto", {
+        uri: asset.uri,
+        name: fileName,
+        type: mimeType,
+      } as unknown as Blob);
     }
 
     const response = await fetch(API_ENDPOINTS.UPDATE_PHOTO, {
