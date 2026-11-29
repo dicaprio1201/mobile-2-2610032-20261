@@ -29,6 +29,25 @@ export default function RegisterScreen() {
     "nama" | "email" | "noHp" | "password" | "confirm" | null
   >(null);
 
+  const showAlert = (
+    title: string,
+    message: string,
+    onConfirm?: () => void,
+    confirmText = "OK",
+  ) => {
+    if (Platform.OS === "web") {
+      window.alert(`${title}\n\n${message}`);
+      onConfirm?.();
+      return;
+    }
+
+    Alert.alert(
+      title,
+      message,
+      onConfirm ? [{ text: confirmText, onPress: onConfirm }] : undefined,
+    );
+  };
+
   const handleRegister = async () => {
     if (
       !nama.trim() ||
@@ -37,18 +56,18 @@ export default function RegisterScreen() {
       !password.trim() ||
       !confirmPassword.trim()
     ) {
-      Alert.alert("Pendaftaran Gagal", "Semua kolom formulir wajib diisi.");
+      showAlert("Pendaftaran Gagal", "Semua kolom formulir wajib diisi.");
       return;
     }
     if (password.length < 6) {
-      Alert.alert(
+      showAlert(
         "Kata Sandi Lemah",
         "Kata sandi minimal terdiri dari 6 karakter.",
       );
       return;
     }
     if (password !== confirmPassword) {
-      Alert.alert(
+      showAlert(
         "Tidak Cocok",
         "Konfirmasi kata sandi tidak sama dengan kata sandi.",
       );
@@ -65,13 +84,14 @@ export default function RegisterScreen() {
         password_confirmation: confirmPassword,
       });
 
-      Alert.alert(
+      showAlert(
         "Pendaftaran Berhasil!",
         `Akun atas nama ${result.user.name} telah tersimpan ke database. Silakan masuk melalui halaman Login.`,
-        [{ text: "Ke Login", onPress: () => router.back() }],
+        () => router.back(),
+        "Ke Login",
       );
     } catch (error) {
-      Alert.alert(
+      showAlert(
         "Pendaftaran Gagal",
         error instanceof Error
           ? error.message

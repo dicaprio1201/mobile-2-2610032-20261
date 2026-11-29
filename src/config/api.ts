@@ -1,9 +1,16 @@
 const configuredApiOrigin = process.env.EXPO_PUBLIC_API_URL?.trim();
 
-export const API_ORIGIN = (configuredApiOrigin ||
-  "2610032-dirghacaprio.up.railway.app/api")
+const rawOrigin =
+  configuredApiOrigin || "https://2610032-dirghacaprio.up.railway.app/api";
+
+const normalizedOrigin = /^https?:\/\//i.test(rawOrigin)
+  ? rawOrigin
+  : `https://${rawOrigin}`;
+
+export const API_ORIGIN = normalizedOrigin
   .replace(/\/+$/, "")
   .replace(/\/api$/i, "");
+
 export const API_BASE_URL = `${API_ORIGIN}/api`;
 
 export const API_ENDPOINTS = {
