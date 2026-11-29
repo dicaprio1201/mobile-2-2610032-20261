@@ -1,7 +1,7 @@
 const configuredApiOrigin = process.env.EXPO_PUBLIC_API_URL?.trim();
 
 export const API_ORIGIN = (configuredApiOrigin ||
-  "https://laravel-2610032-20261.ethiodeploy.app")
+  "2610032-dirghacaprio.up.railway.app/api")
   .replace(/\/+$/, "")
   .replace(/\/api$/i, "");
 export const API_BASE_URL = `${API_ORIGIN}/api`;
