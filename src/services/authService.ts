@@ -2,8 +2,8 @@ import { API_ENDPOINTS } from "@/config/api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 
-const AUTH_TOKEN_KEY = "@novinaldiapp_token";
-const AUTH_USER_KEY = "@novinaldiapp_user";
+const AUTH_TOKEN_KEY = "@dirghacaprio_token";
+const AUTH_USER_KEY = "@dirghacaprio_user";
 
 export interface UserData {
   id: number;
