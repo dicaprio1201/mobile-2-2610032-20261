@@ -15,7 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -45,7 +45,16 @@ export default function ProfilScreen() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoLoadError, setPhotoLoadError] = useState(false);
   const [loadingLogout, setLoadingLogout] = useState(false);
+
+  const showAlert = useCallback((title: string, message: string) => {
+    if (Platform.OS === "web") {
+      window.alert(`${title}\n\n${message}`);
+      return;
+    }
+    Alert.alert(title, message);
+  }, []);
 
   const fillProfileForm = useCallback((profile: UserData) => {
     setUser(profile);
@@ -53,6 +62,12 @@ export default function ProfilScreen() {
     setEmail(profile.email || "");
     setNoHp(profile.no_hp || "");
   }, []);
+
+  const photoUrl = getStorageImageUrl(user?.foto);
+
+  useEffect(() => {
+    setPhotoLoadError(false);
+  }, [photoUrl]);
 
   useFocusEffect(
     useCallback(() => {
@@ -78,7 +93,7 @@ export default function ProfilScreen() {
             ) {
               return;
             }
-            Alert.alert(
+            showAlert(
               "Gagal Memuat Profil",
               error instanceof Error ? error.message : "Terjadi kesalahan.",
             );
@@ -86,7 +101,7 @@ export default function ProfilScreen() {
         })
         .catch((error: unknown) => {
           if (!active) return;
-          Alert.alert(
+          showAlert(
             "Gagal Memuat Profil",
             error instanceof Error ? error.message : "Terjadi kesalahan.",
           );
@@ -95,7 +110,7 @@ export default function ProfilScreen() {
       return () => {
         active = false;
       };
-    }, [fillProfileForm]),
+    }, [fillProfileForm, showAlert]),
   );
 
   const handlePickPhoto = async (source: "camera" | "gallery") => {
@@ -106,7 +121,7 @@ export default function ProfilScreen() {
           : await ImagePicker.requestMediaLibraryPermissionsAsync();
 
       if (!permission.granted) {
-        Alert.alert(
+        showAlert(
           source === "camera" ? "Izin Kamera Ditolak" : "Izin Galeri Ditolak",
           source === "camera"
             ? "Aktifkan izin kamera pada pengaturan HP agar dapat mengambil foto."
@@ -130,7 +145,7 @@ export default function ProfilScreen() {
 
       const asset = result.assets[0];
       if (asset.fileSize && asset.fileSize > MAX_PHOTO_BYTES) {
-        Alert.alert(
+        showAlert(
           "Ukuran Foto Terlalu Besar",
           "Ukuran maksimal foto yang diperbolehkan adalah 5 MB.",
         );
@@ -139,7 +154,7 @@ export default function ProfilScreen() {
 
       const session = await getAuthSession();
       if (!session?.token) {
-        Alert.alert("Sesi Habis", "Silakan login kembali.");
+        showAlert("Sesi Habis", "Silakan login kembali.");
         router.replace("/login");
         return;
       }
@@ -149,15 +164,17 @@ export default function ProfilScreen() {
         uri: asset.uri,
         fileName: asset.fileName,
         mimeType: asset.mimeType,
+        file: "file" in asset ? (asset.file as Blob | undefined) : undefined,
       });
+      setPhotoLoadError(false);
       fillProfileForm(response.user);
       await updateStoredUser(response.user);
-      Alert.alert(
+      showAlert(
         "Berhasil",
         response.message || "Foto profil berhasil diperbarui.",
       );
     } catch (error) {
-      Alert.alert(
+      showAlert(
         "Upload Foto Gagal",
         error instanceof Error ? error.message : "Gagal mengunggah foto profil.",
       );
@@ -168,7 +185,7 @@ export default function ProfilScreen() {
 
   const handleSaveProfile = async () => {
     if (!name.trim() || !email.trim() || !noHp.trim()) {
-      Alert.alert("Input Belum Lengkap", "Nama, email, dan nomor HP wajib diisi.");
+      showAlert("Input Belum Lengkap", "Nama, email, dan nomor HP wajib diisi.");
       return;
     }
 
@@ -187,12 +204,12 @@ export default function ProfilScreen() {
       });
       fillProfileForm(response.user);
       await updateStoredUser(response.user);
-      Alert.alert(
+      showAlert(
         "Berhasil",
         response.message || "Profil berhasil diperbarui.",
       );
     } catch (error) {
-      Alert.alert(
+      showAlert(
         "Update Profil Gagal",
         error instanceof Error
           ? error.message
@@ -205,18 +222,18 @@ export default function ProfilScreen() {
 
   const handleSavePassword = async () => {
     if (!currentPassword || !newPassword || !confirmPassword) {
-      Alert.alert("Input Belum Lengkap", "Semua kolom kata sandi wajib diisi.");
+      showAlert("Input Belum Lengkap", "Semua kolom kata sandi wajib diisi.");
       return;
     }
     if (newPassword.length < 6) {
-      Alert.alert(
+      showAlert(
         "Kata Sandi Lemah",
         "Kata sandi baru minimal terdiri dari 6 karakter.",
       );
       return;
     }
     if (newPassword !== confirmPassword) {
-      Alert.alert(
+      showAlert(
         "Konfirmasi Tidak Cocok",
         "Konfirmasi kata sandi baru tidak sama.",
       );
@@ -239,9 +256,9 @@ export default function ProfilScreen() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      Alert.alert("Berhasil", response.message);
+      showAlert("Berhasil", response.message);
     } catch (error) {
-      Alert.alert(
+      showAlert(
         "Ganti Kata Sandi Gagal",
         error instanceof Error
           ? error.message
@@ -262,7 +279,7 @@ export default function ProfilScreen() {
       await clearAuthSession();
       router.replace("/login");
     } catch (error) {
-      Alert.alert(
+      showAlert(
         "Gagal Keluar",
         error instanceof Error
           ? error.message
@@ -274,8 +291,6 @@ export default function ProfilScreen() {
       setLoadingLogout(false);
     }
   };
-
-  const photoUrl = getStorageImageUrl(user?.foto);
 
   return (
     <KeyboardAvoidingView
@@ -290,12 +305,14 @@ export default function ProfilScreen() {
       >
         <View style={tabStyles.profileHeaderCard}>
           <View style={tabStyles.profileAvatar}>
-            {photoUrl ? (
+            {photoUrl && !photoLoadError ? (
               <Image
+                key={photoUrl}
                 source={{ uri: photoUrl }}
                 style={tabStyles.profileAvatarImage}
                 contentFit="cover"
-                transition={200}
+                transition={{ duration: 200 }}
+                onError={() => setPhotoLoadError(true)}
               />
             ) : (
               <Ionicons name="person" size={40} color="#2563EB" />

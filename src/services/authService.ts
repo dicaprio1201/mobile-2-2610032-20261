@@ -66,6 +66,7 @@ export interface PhotoUploadAsset {
   uri: string;
   fileName?: string | null;
   mimeType?: string | null;
+  file?: Blob | null;
 }
 
 async function handleApiResponse<T>(response: Response): Promise<T> {
@@ -261,39 +262,152 @@ export async function updatePasswordApi(
   }
 }
 
+const WEB_DIRECT_UPLOAD_LIMIT = 1.5 * 1024 * 1024;
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+function getNormalizedImageMeta(
+  mimeType?: string | null,
+  rawFileName?: string | null,
+): { mimeType: string; ext: string; fileName: string } {
+  const normalizedMime =
+    mimeType && ALLOWED_IMAGE_MIME_TYPES.has(mimeType.toLowerCase())
+      ? mimeType.toLowerCase()
+      : "image/jpeg";
+  const ext =
+    normalizedMime === "image/png"
+      ? "png"
+      : normalizedMime === "image/webp"
+        ? "webp"
+        : "jpg";
+
+  const baseName = rawFileName?.trim()
+    ? rawFileName.trim().replace(/\.[^.]+$/, "")
+    : `profile_${Date.now()}`;
+  const rawExt = rawFileName?.trim().match(/\.([^.]+)$/)?.[1]?.toLowerCase();
+  const safeExt =
+    rawExt && ["jpg", "jpeg", "png", "webp"].includes(rawExt) ? rawExt : ext;
+
+  return {
+    mimeType: normalizedMime,
+    ext: safeExt,
+    fileName: `${baseName}.${safeExt}`,
+  };
+}
+
+async function prepareWebPhotoBlob(
+  sourceBlob: Blob,
+  fallbackMime: string,
+): Promise<{ blob: Blob; mimeType: string }> {
+  const currentMime = sourceBlob.type?.toLowerCase() || fallbackMime;
+  const isAllowedMime = ALLOWED_IMAGE_MIME_TYPES.has(currentMime);
+
+  if (isAllowedMime && sourceBlob.size <= WEB_DIRECT_UPLOAD_LIMIT) {
+    return { blob: sourceBlob, mimeType: currentMime };
+  }
+
+  if (typeof document === "undefined" || typeof Image === "undefined") {
+    return { blob: sourceBlob, mimeType: currentMime };
+  }
+
+  const objectUrl = URL.createObjectURL(sourceBlob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error("Gagal membaca gambar."));
+      element.src = objectUrl;
+    });
+
+    const maxSide = 1280;
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    if (!width || !height) {
+      return { blob: sourceBlob, mimeType: currentMime };
+    }
+
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      return { blob: sourceBlob, mimeType: currentMime };
+    }
+
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const exportBlob = (targetMime: string, quality: number) =>
+      new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((result) => resolve(result), targetMime, quality),
+      );
+
+    const converted =
+      (await exportBlob("image/webp", 0.85)) ||
+      (await exportBlob("image/jpeg", 0.85));
+
+    if (converted && converted.size > 0) {
+      return {
+        blob: converted,
+        mimeType: converted.type || "image/jpeg",
+      };
+    }
+  } catch {
+    // Fallback to original blob if browser canvas conversion is unavailable
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+
+  return { blob: sourceBlob, mimeType: currentMime };
+}
+
 export async function uploadProfilePhotoApi(
   token: string,
   asset: PhotoUploadAsset,
 ): Promise<ProfileResponse> {
   try {
     const formData = new FormData();
-    const fallbackExt =
-      asset.mimeType === "image/png"
-        ? "png"
-        : asset.mimeType === "image/webp"
-          ? "webp"
-          : "jpg";
-    const mimeType =
-      asset.mimeType ||
-      (fallbackExt === "png"
-        ? "image/png"
-        : fallbackExt === "webp"
-          ? "image/webp"
-          : "image/jpeg");
-    const fileName = asset.fileName || `profile_${Date.now()}.${fallbackExt}`;
 
     if (Platform.OS === "web") {
-      const blobResponse = await fetch(asset.uri);
-      if (!blobResponse.ok) {
-        throw new Error("Foto yang dipilih tidak dapat dibaca.");
+      let sourceBlob: Blob;
+      if (asset.file instanceof Blob) {
+        sourceBlob = asset.file;
+      } else {
+        const blobResponse = await fetch(asset.uri);
+        if (!blobResponse.ok) {
+          throw new Error("Foto yang dipilih tidak dapat dibaca.");
+        }
+        sourceBlob = await blobResponse.blob();
       }
-      const blob = await blobResponse.blob();
-      formData.append("foto", blob, fileName);
+
+      const initialMeta = getNormalizedImageMeta(
+        asset.mimeType || sourceBlob.type,
+        asset.fileName,
+      );
+      const prepared = await prepareWebPhotoBlob(
+        sourceBlob,
+        initialMeta.mimeType,
+      );
+      const finalMeta = getNormalizedImageMeta(
+        prepared.mimeType,
+        asset.fileName,
+      );
+      const uploadFile =
+        typeof File !== "undefined"
+          ? new File([prepared.blob], finalMeta.fileName, {
+              type: finalMeta.mimeType,
+            })
+          : prepared.blob;
+      formData.append("foto", uploadFile, finalMeta.fileName);
     } else {
+      const meta = getNormalizedImageMeta(asset.mimeType, asset.fileName);
       formData.append("foto", {
         uri: asset.uri,
-        name: fileName,
-        type: mimeType,
+        name: meta.fileName,
+        type: meta.mimeType,
       } as unknown as Blob);
     }
 
@@ -305,7 +419,11 @@ export async function uploadProfilePhotoApi(
       },
       body: formData,
     });
-    return await handleApiResponse<ProfileResponse>(response);
+    const data = await handleApiResponse<ProfileResponse>(response);
+    if (!data?.user) {
+      throw new Error("Respons server tidak memuat data pengguna terbaru.");
+    }
+    return data;
   } catch (error) {
     if (error instanceof TypeError) {
       throw new Error(
